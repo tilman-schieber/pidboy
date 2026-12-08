@@ -153,7 +153,6 @@ fn tokenize_content(
     diags: &mut DiagEngine,
 ) -> Vec<SpannedToken> {
     let mut tokens = Vec::new();
-    let bytes = content.as_bytes();
     let mut pos = 0;
 
     macro_rules! col {
@@ -162,8 +161,8 @@ fn tokenize_content(
         };
     }
 
-    while pos < bytes.len() {
-        let ch = bytes[pos] as char;
+    while pos < content.len() {
+        let ch = content[pos..].chars().next().unwrap();
 
         // Skip spaces
         if ch == ' ' || ch == '\t' {
@@ -199,15 +198,15 @@ fn tokenize_content(
             pos += 1;
             let mut s = String::new();
             let mut closed = false;
-            while pos < bytes.len() {
-                let c = bytes[pos] as char;
+            while pos < content.len() {
+                let c = content[pos..].chars().next().unwrap();
                 if c == '"' {
                     pos += 1;
                     closed = true;
                     break;
-                } else if c == '\\' && pos + 1 < bytes.len() {
+                } else if c == '\\' && pos + 1 < content.len() {
                     pos += 1;
-                    let escaped = bytes[pos] as char;
+                    let escaped = content[pos..].chars().next().unwrap();
                     match escaped {
                         'n' => s.push('\n'),
                         't' => s.push('\t'),
@@ -218,10 +217,10 @@ fn tokenize_content(
                             s.push(other);
                         }
                     }
-                    pos += 1;
+                    pos += escaped.len_utf8();
                 } else {
                     s.push(c);
-                    pos += 1;
+                    pos += c.len_utf8();
                 }
             }
             if !closed {
@@ -236,10 +235,10 @@ fn tokenize_content(
         // Identifier / bare word: letters, digits, underscore, hyphen
         if ch.is_alphanumeric() || ch == '_' || ch == '-' {
             let start = pos;
-            while pos < bytes.len() {
-                let c = bytes[pos] as char;
+            while pos < content.len() {
+                let c = content[pos..].chars().next().unwrap();
                 if c.is_alphanumeric() || c == '_' || c == '-' {
-                    pos += 1;
+                    pos += c.len_utf8();
                 } else {
                     break;
                 }
@@ -251,9 +250,10 @@ fn tokenize_content(
         }
 
         // Unknown character - emit diagnostic and skip
-        let span = Span::new(line_num, col!(pos), base_col_offset + pos, base_col_offset + pos + 1);
+        let end = pos + ch.len_utf8();
+        let span = Span::new(line_num, col!(pos), base_col_offset + pos, base_col_offset + end);
         diags.emit(Diagnostic::error(format!("unexpected character '{}'", ch)).with_span(span));
-        pos += 1;
+        pos = end;
     }
 
     tokens

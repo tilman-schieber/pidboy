@@ -14,17 +14,82 @@ lines); see [Drawing conventions](#drawing-conventions).
 
 ---
 
-## Installation
+## Edit a diagram
 
+Extract the `pidc` binary from the release archive and put it on your PATH.
+Start at the workspace with:
+
+```sh
+pidc edit
 ```
-cargo build --release
+
+Choose **Open a diagram** to edit a browser copy of a `.pid` file, start
+with a blank diagram, or try the included example. The **File**, **Edit**,
+**View**, **Insert**, and **Help** menus are available above the editor.
+
+- **Build a drawing.** Search **Symbols**, choose an item, and click the canvas
+  to place it. Choose **Wire**, then select two ports or symbols. Choose
+  **Pipe** or **Signal** in the wiring toolbar. The inspector lets you edit
+  properties, including port names and sides, tags, and connection endpoints.
+- **Manage drawings.** Use the tabs to switch between open diagrams.
+  Browser copies, edits, and templates are stored in the browser. Reopen
+  them from **Recent diagrams** or **Your templates**. Use **File → Save as
+  template** to make a reusable copy, or **Download .pid** to keep a source
+  file outside the browser.
+- **Review and export.** Use **Find tag** to locate symbols and connections.
+  **Validation** filters errors and warnings and opens the relevant source
+  field. **Export SVG** previews the drawing with its saved title, footer,
+  legend, and equipment-table settings.
+
+The workspace uses `http://127.0.0.1:8878` by default so recent diagrams and
+recovered drafts are available at the same address after a restart. If you
+choose a different port, use the same port when you return.
+
+Open a file directly to link the browser editor to it on disk:
+
+```sh
+cp examples/boiler_feed_water.pid my-diagram.pid
+pidc edit my-diagram.pid
 ```
 
-The binary is `target/release/pidc`.
+The command opens the browser and prints the local URL. Use `--no-open` to
+open the link yourself, or `--port 8877` to use a fixed port.
+Press Ctrl+C in the terminal to stop the server. `pidc serve <file>` starts
+a linked session and leaves browser launch to you.
 
----
+- **Inspect and move.** Click a symbol, line, or frame to see its declaration,
+  ports, and connections. Drag a symbol or its label to pin its position.
+  Use **Reset to automatic** to return placement to the layout engine.
+  Symbols inside a framed module move with their frame.
+- **Edit.** Use the inspector to rename a tag and update its references,
+  change a label, or jump to its declaration in **Source**. Choose
+  **Insert → Connect by tag** to enter endpoints without using the canvas.
+- **Save.** In a linked session, diagram actions save to the `.pid` file
+  automatically. Use **Save** for changes typed in **Source**. If the file
+  changes on disk while you have a draft, review both versions before loading
+  the disk version. The last valid diagram stays visible during source errors.
+- **Export.** Use **Export SVG** to preview and download the drawing with an
+  optional legend, equipment data table, title, and footer. The `.pid` file
+  remains the editable source.
 
-## Usage
+## Build from source
+
+To build the editor and CLI together on Linux or macOS:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack --locked
+scripts/build-release.sh
+```
+
+The script writes `target/release/pidc` and a platform-named archive containing
+the executable with the editor embedded. Run `./target/release/pidc edit`
+to open the workspace with the local build.
+
+For a compiler-only build, run `cargo build --release`. For editor development,
+run `scripts/build-editor.sh --dev` and then `cargo build`.
+
+## CLI usage
 
 ### Compile to SVG
 
@@ -38,7 +103,7 @@ Options:
 -o, --output <FILE>    Output SVG path (default: input path with .svg)
     --width <INT>      Canvas width override
     --height <INT>     Canvas height override
-    --grid <INT>       Layout grid scale in pixels (default: 80)
+    --grid <INT>       Pixels per grid unit for explicit positions and sizes (default: 80)
     --no-route         Skip routing, draw direct connections
     --pretty           Pretty-print SVG output
     --legend           Append a legend explaining every symbol used

@@ -158,3 +158,120 @@ fn test_edit_round_trip_on_example() {
     let pos = diagram.equipment["P101"].pos.as_ref().unwrap();
     assert_eq!((pos.x, pos.y), (13, 8));
 }
+
+#[test]
+fn editor_renames_tags_and_preserves_unrelated_source() {
+    let source = "\
+equipment T1:
+  type: tank
+  ports:
+    out: east
+  label: \"T1 stays in the label\"
+  at: (2,1) # keep this note
+equipment P1 type=pump ports=in
+line L1:
+  class: process
+  from: \"T1.out\"
+  to: P1.in
+group G1:
+  members: T1, P1
+# T1 stays in the source comment
+";
+    let renamed = pidc::edit::rename_tag(source, "T1", "T-01").unwrap();
+    assert!(renamed.contains("equipment T-01:"));
+    assert!(renamed.contains("from: \"T-01.out\""));
+    assert!(renamed.contains("members: T-01, P1"));
+    assert!(renamed.contains("label: \"T1 stays in the label\""));
+    assert!(renamed.contains("# T1 stays in the source comment"));
+
+    let reset = pidc::edit::reset_node_position(&renamed, "T-01").unwrap();
+    assert!(!reset.contains("at:"));
+    assert!(reset.contains("  # keep this note\n"));
+    let labeled = pidc::edit::set_label(&reset, "T-01", "Öl – \"primary\"").unwrap();
+    let connected = pidc::edit::connect_ports(&labeled, "L2", "T-01.out", "P1.in").unwrap();
+    let res = pidc::compile::compile_to_parts(&connected, true, &SvgOptions::default());
+    let diagram = res.diagram.unwrap_or_else(|| panic!("{:?}", res.diags.diagnostics));
+    assert_eq!(diagram.equipment["T-01"].label.as_deref(), Some("Öl – \"primary\""));
+    assert_eq!(diagram.lines["L2"].from.id, "T-01");
+}
+
+#[test]
+fn compiler_rejects_malformed_coordinates_and_destinations_at_their_source() {
+    let source = "\
+equipment T1:
+  type: tank
+  at: north
+  size: (1, 2, 3)
+line L1:
+  class: process
+  from: T1
+  to: (1, 2)
+";
+    let res = pidc::compile::compile_to_parts(source, true, &SvgOptions::default());
+    assert!(res.svg.is_none());
+    for line in [3, 4, 8] {
+        assert!(res.diags.diagnostics.iter().any(|diag| diag.span.is_some_and(|span| span.line == line)));
+    }
+}
+
+#[test]
+fn grid_changes_explicit_geometry() {
+    let source = "equipment T1 type=tank at=(1,1)\nequipment P1 type=pump at=(4,1)\n";
+    for grid in [80, 160] {
+        let options = SvgOptions { grid: Some(grid), ..SvgOptions::default() };
+        let res = pidc::compile::compile_to_parts(source, false, &options);
+        let layout = res.layout.unwrap();
+        assert_eq!(layout.positions["P1"].x - layout.positions["T1"].x, 3.0 * f64::from(grid));
+    }
+}
+
+#[test]
+fn editor_builds_a_diagram_with_palette_items_and_connections() {
+    use pidc::edit::{create_connection, insert_element, set_property};
+    let mut source = insert_element("", "E1", "equipment", "tank", "Feed", -2, 1).unwrap();
+    source = insert_element(&source, "V1", "valve", "control_valve", "Valve", 2, 1).unwrap();
+    source = insert_element(&source, "I1", "instrument", "pressure_controller", "PIC", 1, -2).unwrap();
+    source = set_property(&source, "V1", "actuator", "diaphragm").unwrap();
+    source = create_connection(&source, "L1", "line", "utility", "E1.out", "V1.in").unwrap();
+    source = create_connection(&source, "S1", "signal", "electrical", "I1", "V1").unwrap();
+    let result = pidc::compile::compile_to_parts(&source, true, &SvgOptions::default());
+    let diagram = result.diagram.unwrap_or_else(|| panic!("{:?}", result.diags.diagnostics));
+    assert_eq!(diagram.lines["L1"].class, "utility");
+    assert_eq!(diagram.signals["S1"].to.id, "V1");
+    assert_eq!(diagram.equipment["E1"].pos.as_ref().unwrap().x, -2);
+}
+
+#[test]
+fn editor_can_add_or_replace_ports_without_losing_other_properties() {
+    let source = "equipment E1 type=tank label=\"Feed tank\" ports=in,out # header\n";
+    let block = pidc::edit::set_property(source, "E1", "ports", "in: north\nout: east").unwrap();
+    let block = block.replace("    out: east\n", "    out: east # retained\n");
+    let changed = pidc::edit::set_property(&block, "E1", "ports", "out: south").unwrap();
+    let result = pidc::compile::compile_to_parts(&changed, true, &SvgOptions::default());
+    let diagram = result.diagram.unwrap_or_else(|| panic!("{:?}", result.diags.diagnostics));
+    assert_eq!(diagram.equipment["E1"].ports.len(), 1);
+    assert_eq!(diagram.equipment["E1"].ports[0].side, Some(pidc::model::Side::South));
+    assert_eq!(diagram.equipment["E1"].label.as_deref(), Some("Feed tank"));
+    assert!(changed.contains("# header") && changed.contains("# retained"));
+}
+
+#[test]
+fn editor_deletion_updates_connected_declarations_and_preserves_surrounding_comments() {
+    let source = "\
+equipment A type=tank ports=out
+# Leave the other component.
+equipment B type=pump ports=in
+line L class=process from=A.out to=B.in
+instrument I type=pressure_indicator attach=A
+group M:
+  members: A, B
+  frame: true
+";
+    let after = pidc::edit::remove_element(source, "A").unwrap();
+    let result = pidc::compile::compile_to_parts(&after, true, &SvgOptions::default());
+    let diagram = result.diagram.unwrap_or_else(|| panic!("{:?}", result.diags.diagnostics));
+    assert!(diagram.lines.is_empty());
+    assert!(diagram.instruments["I"].attach.is_none());
+    assert_eq!(diagram.groups["M"].members, ["B"]);
+    assert!(after.contains("# Leave the other component."));
+}

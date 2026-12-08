@@ -14,17 +14,23 @@ fn main() {
             output,
             width,
             height,
-            grid: _grid,
+            grid,
             no_route,
             pretty,
             legend,
             table,
             title,
             footer,
-        } => cmd_compile(&input, output.as_deref(), width, height, no_route, pretty, legend, table, title, footer, cli.strict, cli.quiet, cli.verbose),
+        } => cmd_compile(&input, output.as_deref(), width, height, grid, no_route, pretty, legend, table, title, footer, cli.strict, cli.quiet, cli.verbose),
         cli::Commands::Check { input } => cmd_check(&input, cli.strict, cli.quiet),
         cli::Commands::DumpAst { input } => cmd_dump_ast(&input, cli.strict),
-        cli::Commands::Serve { input, port } => serve::serve(&input, port),
+        cli::Commands::Edit { input, port, no_open, grid } => {
+            let port = port.unwrap_or(if input.is_some() { 0 } else { 8878 });
+            serve::serve(input.as_deref(), port, !no_open, grid, cli.strict)
+        }
+        cli::Commands::Serve { input, port, grid } => {
+            serve::serve(Some(&input), port, false, grid, cli.strict)
+        }
     };
 
     process::exit(exit_code);
@@ -39,6 +45,7 @@ fn cmd_compile(
     output: Option<&str>,
     width: Option<u32>,
     height: Option<u32>,
+    grid: Option<u32>,
     no_route: bool,
     pretty: bool,
     legend: bool,
@@ -60,12 +67,14 @@ fn cmd_compile(
     let opts = render::SvgOptions {
         width,
         height,
+        grid,
         pretty,
         no_route,
         legend,
         table,
         title,
         footers,
+        ..render::SvgOptions::default()
     };
 
     let result = compile::compile_to_parts(&source, strict, &opts);

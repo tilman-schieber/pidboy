@@ -10,6 +10,9 @@ use std::path::Path;
 const ASSETS: &[&str] = &[
     "index.html",
     "editor.js",
+    "workspace.js",
+    "library.js",
+    "authoring.js",
     "pkg/pidc_wasm.js",
     "pkg/pidc_wasm_bg.wasm",
 ];

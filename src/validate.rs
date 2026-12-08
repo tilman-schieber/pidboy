@@ -32,133 +32,111 @@ const SIGNAL_TYPES: &[&str] = &["electrical", "pneumatic", "hydraulic", "digital
 
 const LOCATIONS: &[&str] = &["field", "panel", "control_room", "shared"];
 
+pub fn property_choices(kind: &str, key: &str) -> &'static [&'static str] {
+    match (kind, key) {
+        ("equipment", "type") => EQUIPMENT_TYPES,
+        ("valve", "type") => VALVE_TYPES,
+        ("instrument", "type") => INSTRUMENT_TYPES,
+        ("instrument", "location") => LOCATIONS,
+        ("line", "class") => LINE_CLASSES,
+        ("signal", "type") => SIGNAL_TYPES,
+        ("valve", "state") => &["no", "nc"],
+        ("valve", "fail") => &["open", "closed", "last"],
+        ("valve", "actuator") => &["manual", "pneumatic", "electric", "solenoid", "diaphragm"],
+        _ => &[],
+    }
+}
+
 pub fn validate(diagram: &Diagram, diags: &mut DiagEngine) {
-    validate_equipment(diagram, diags);
-    validate_valves(diagram, diags);
-    validate_lines(diagram, diags);
-    validate_instruments(diagram, diags);
-    validate_signals(diagram, diags);
+    validate_with_source(diagram, None, diags);
 }
 
-fn validate_equipment(diagram: &Diagram, diags: &mut DiagEngine) {
+pub(crate) fn validate_with_source(
+    diagram: &Diagram,
+    document: Option<&crate::ast::Document>,
+    diags: &mut DiagEngine,
+) {
+    let declarations: std::collections::HashMap<_, _> = document.into_iter()
+        .flat_map(|doc| &doc.decls)
+        .map(|decl| (decl.id.as_str(), decl))
+        .collect();
+    let mut emit = |id: &str, key: &str, diagnostic: Diagnostic| {
+        let span = declarations.get(id).map(|decl| {
+            decl.form.props().iter().find(|prop| prop.key == key)
+                .map_or(decl.span, |prop| prop.span)
+        });
+        diags.emit(match span {
+            Some(span) => diagnostic.with_span(span),
+            None => diagnostic,
+        });
+    };
     for eq in diagram.equipment.values() {
-        if !EQUIPMENT_TYPES.contains(&eq.equip_type.as_str()) {
-            diags.emit(Diagnostic::warning(format!(
-                "unknown equipment type `{}` for `{}`; known types: {}",
-                eq.equip_type,
-                eq.id,
-                EQUIPMENT_TYPES.join(", ")
-            )));
+        if let Some(diag) = vocabulary(&eq.equip_type, EQUIPMENT_TYPES, "equipment type", &eq.id) {
+            emit(&eq.id, "type", diag);
         }
-        if let Some(attach) = &eq.attach {
-            validate_ref(diagram, attach, &format!("equipment `{}`", eq.id), "attach", diags);
+        if let Some(diag) = eq.attach.as_ref().and_then(|attach| reference(diagram, attach, "equipment", &eq.id, "attach")) {
+            emit(&eq.id, "attach", diag);
         }
     }
-}
-
-fn validate_valves(diagram: &Diagram, diags: &mut DiagEngine) {
-    for v in diagram.valves.values() {
-        if !VALVE_TYPES.contains(&v.valve_type.as_str()) {
-            diags.emit(Diagnostic::warning(format!(
-                "unknown valve type `{}` for `{}`; known types: {}",
-                v.valve_type,
-                v.id,
-                VALVE_TYPES.join(", ")
-            )));
+    for valve in diagram.valves.values() {
+        if let Some(diag) = vocabulary(&valve.valve_type, VALVE_TYPES, "valve type", &valve.id) {
+            emit(&valve.id, "type", diag);
         }
     }
-}
-
-fn validate_lines(diagram: &Diagram, diags: &mut DiagEngine) {
     for line in diagram.lines.values() {
-        // Validate class
-        if !LINE_CLASSES.contains(&line.class.as_str()) {
-            diags.emit(Diagnostic::warning(format!(
-                "unknown line class `{}` for `{}`; known classes: {}",
-                line.class,
-                line.id,
-                LINE_CLASSES.join(", ")
-            )));
+        if let Some(diag) = vocabulary(&line.class, LINE_CLASSES, "line class", &line.id) {
+            emit(&line.id, "class", diag);
         }
-
-        // Validate from reference
-        validate_ref(diagram, &line.from, &format!("line `{}`", line.id), "from", diags);
-
-        // Validate to reference
-        if let Some(to) = &line.to {
-            validate_ref(diagram, to, &format!("line `{}`", line.id), "to", diags);
-        }
-    }
-}
-
-fn validate_instruments(diagram: &Diagram, diags: &mut DiagEngine) {
-    for instr in diagram.instruments.values() {
-        if !INSTRUMENT_TYPES.contains(&instr.instr_type.as_str()) {
-            diags.emit(Diagnostic::warning(format!(
-                "unknown instrument type `{}` for `{}`; known types: {}",
-                instr.instr_type,
-                instr.id,
-                INSTRUMENT_TYPES.join(", ")
-            )));
-        }
-
-        if let Some(loc) = &instr.location {
-            if !LOCATIONS.contains(&loc.as_str()) {
-                diags.emit(Diagnostic::warning(format!(
-                    "unknown location `{}` for `{}`; known locations: {}",
-                    loc,
-                    instr.id,
-                    LOCATIONS.join(", ")
-                )));
+        for (key, endpoint) in [("from", Some(&line.from)), ("to", line.to.as_ref())] {
+            if let Some(diag) = endpoint.and_then(|endpoint| reference(diagram, endpoint, "line", &line.id, key)) {
+                emit(&line.id, key, diag);
             }
         }
-
-        if let Some(attach) = &instr.attach {
-            validate_ref(diagram, attach, &format!("instrument `{}`", instr.id), "attach", diags);
+    }
+    for instrument in diagram.instruments.values() {
+        if let Some(diag) = vocabulary(&instrument.instr_type, INSTRUMENT_TYPES, "instrument type", &instrument.id) {
+            emit(&instrument.id, "type", diag);
+        }
+        if let Some(diag) = instrument.location.as_ref().and_then(|location| vocabulary(location, LOCATIONS, "location", &instrument.id)) {
+            emit(&instrument.id, "location", diag);
+        }
+        if let Some(diag) = instrument.attach.as_ref().and_then(|attach| reference(diagram, attach, "instrument", &instrument.id, "attach")) {
+            emit(&instrument.id, "attach", diag);
+        }
+    }
+    for signal in diagram.signals.values() {
+        if let Some(diag) = vocabulary(&signal.sig_type, SIGNAL_TYPES, "signal type", &signal.id) {
+            emit(&signal.id, "type", diag);
+        }
+        for (key, endpoint) in [("from", &signal.from), ("to", &signal.to)] {
+            if let Some(diag) = reference(diagram, endpoint, "signal", &signal.id, key) {
+                emit(&signal.id, key, diag);
+            }
         }
     }
 }
 
-fn validate_signals(diagram: &Diagram, diags: &mut DiagEngine) {
-    for sig in diagram.signals.values() {
-        if !SIGNAL_TYPES.contains(&sig.sig_type.as_str()) {
-            diags.emit(Diagnostic::warning(format!(
-                "unknown signal type `{}` for `{}`; known types: {}",
-                sig.sig_type,
-                sig.id,
-                SIGNAL_TYPES.join(", ")
-            )));
-        }
-
-        validate_ref(diagram, &sig.from, &format!("signal `{}`", sig.id), "from", diags);
-        validate_ref(diagram, &sig.to, &format!("signal `{}`", sig.id), "to", diags);
-    }
+fn vocabulary(value: &str, known: &[&str], kind: &str, id: &str) -> Option<Diagnostic> {
+    (!known.contains(&value)).then(|| Diagnostic::warning(format!(
+        "unknown {kind} `{value}` for `{id}`; known values: {}", known.join(", ")
+    )))
 }
 
-fn validate_ref(diagram: &Diagram, obj_ref: &ObjRef, context: &str, prop: &str, diags: &mut DiagEngine) {
-    if !diagram.id_exists(&obj_ref.id) {
-        diags.emit(Diagnostic::error(format!(
-            "{} property `{}` references unknown ID `{}`",
-            context, prop, obj_ref.id
+fn reference(diagram: &Diagram, endpoint: &ObjRef, kind: &str, id: &str, key: &str) -> Option<Diagnostic> {
+    if !diagram.id_exists(&endpoint.id) {
+        return Some(Diagnostic::error(format!(
+            "{kind} `{id}` property `{key}` references unknown ID `{}`", endpoint.id
         )));
-        return;
     }
-
-    // Validate port if specified
-    if let Some(port_name) = &obj_ref.port {
-        if let Some(ports) = diagram.get_ports(&obj_ref.id) {
-            if !ports.is_empty() && !ports.iter().any(|p| &p.name == port_name) {
-                diags.emit(Diagnostic::error(format!(
-                    "reference `{}.{}` points to missing port `{}`; declared ports: {}",
-                    obj_ref.id,
-                    port_name,
-                    port_name,
-                    ports.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")
-                )));
-            }
-        }
-        // If no ports declared, any port name is acceptable
+    let port = endpoint.port.as_ref()?;
+    let ports = diagram.get_ports(&endpoint.id)?;
+    if !ports.is_empty() && !ports.iter().any(|declared| &declared.name == port) {
+        return Some(Diagnostic::error(format!(
+            "reference `{endpoint}` points to missing port `{port}`; declared ports: {}",
+            ports.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")
+        )));
     }
+    None
 }
 
 #[cfg(test)]

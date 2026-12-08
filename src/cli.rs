@@ -39,7 +39,7 @@ pub enum Commands {
         height: Option<u32>,
 
         /// Layout grid size (default: 80)
-        #[arg(long)]
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         grid: Option<u32>,
 
         /// Skip routing, draw direct connections
@@ -79,7 +79,25 @@ pub enum Commands {
         input: String,
     },
 
-    /// Serve the interactive drag-to-reposition editor for a .pid file
+    /// Open a .pid file in the browser editor
+    Edit {
+        /// Open this .pid file directly. Omit it to start at the workspace.
+        input: Option<String>,
+
+        /// Local port (workspace defaults to 8878, linked files use an available port)
+        #[arg(long)]
+        port: Option<u16>,
+
+        /// Print the editor URL without opening a browser
+        #[arg(long)]
+        no_open: bool,
+
+        /// Layout grid size (default: 80)
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        grid: Option<u32>,
+    },
+
+    /// Serve the browser editor and print its URL
     Serve {
         /// Input .pid file (edits are saved back to this file)
         input: String,
@@ -87,5 +105,9 @@ pub enum Commands {
         /// Port to listen on (localhost only)
         #[arg(long, default_value_t = 8877)]
         port: u16,
+
+        /// Layout grid size (default: 80)
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        grid: Option<u32>,
     },
 }

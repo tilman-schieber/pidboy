@@ -82,8 +82,9 @@ pub struct LayoutInfo {
     pub bounds: HashMap<String, SvgRect>,
     pub shapes: HashMap<String, SymbolShape>,
     /// Uniform shift applied by `normalize_origin`; lets callers map SVG
-    /// coordinates back to grid coordinates (`(svg - shift) / GRID_SCALE`).
+    /// coordinates back to grid coordinates (`(svg - shift) / grid_scale`).
     pub origin_shift: (f64, f64),
+    pub grid_scale: f64,
 }
 
 impl LayoutInfo {
@@ -93,6 +94,7 @@ impl LayoutInfo {
             bounds: HashMap::new(),
             shapes: HashMap::new(),
             origin_shift: (0.0, 0.0),
+            grid_scale: GRID_SCALE,
         }
     }
 
@@ -295,14 +297,14 @@ fn make_subdiagram(diagram: &Diagram, members: &[String]) -> Diagram {
     sub
 }
 
-fn build_modules(diagram: &Diagram) -> Vec<ModuleLayout> {
+fn build_modules(diagram: &Diagram, grid: f64) -> Vec<ModuleLayout> {
     diagram
         .groups
         .values()
         .filter(|g| g.frame)
         .map(|g| {
             let sub = make_subdiagram(diagram, &g.members);
-            let sub_layout = compute_layout(&sub);
+            let sub_layout = compute_layout_with_grid(&sub, grid);
             let mut local = HashMap::new();
             let mut ext: Option<SvgRect> = None;
             for m in &g.members {
@@ -396,14 +398,19 @@ impl Default for LayoutInfo {
 }
 
 pub fn compute_layout(diagram: &Diagram) -> LayoutInfo {
+    compute_layout_with_grid(diagram, GRID_SCALE)
+}
+
+pub(crate) fn compute_layout_with_grid(diagram: &Diagram, grid: f64) -> LayoutInfo {
     let mut layout = LayoutInfo::new();
+    layout.grid_scale = grid;
 
     // Real symbol dimensions per object, so ports and line endpoints land on
     // the drawn geometry instead of a nominal bounding box.
     let dims: HashMap<String, (f64, f64)> = diagram
         .order
         .iter()
-        .map(|(kind, id)| (id.clone(), symbol_dims(diagram, kind, id)))
+        .map(|(kind, id)| (id.clone(), symbol_dims(diagram, kind, id, grid)))
         .collect();
     for (_, id) in &diagram.order {
         layout.shapes.insert(id.clone(), symbol_shape(diagram, id));
@@ -413,7 +420,7 @@ pub fn compute_layout(diagram: &Diagram) -> LayoutInfo {
     // global pass then treats each as a super-node, positioning the whole
     // module so a member port lines up with whatever it connects to.
     let cluster = framed_group_of(diagram);
-    let modules = build_modules(diagram);
+    let modules = build_modules(diagram, grid);
 
     // Pass 1: explicit grid positions (module members are positioned by
     // their module, so `at:` on them is ignored).
@@ -423,8 +430,8 @@ pub fn compute_layout(diagram: &Diagram) -> LayoutInfo {
         }
         if let Some(gp) = get_explicit_pos(diagram, kind, id) {
             let pos = SvgPos {
-                x: gp.x as f64 * GRID_SCALE,
-                y: gp.y as f64 * GRID_SCALE,
+                x: gp.x as f64 * grid,
+                y: gp.y as f64 * grid,
             };
             place(&mut layout, id, pos, dim_of(&dims, id));
         }
@@ -435,8 +442,8 @@ pub fn compute_layout(diagram: &Diagram) -> LayoutInfo {
     for (mi, g) in diagram.groups.values().filter(|g| g.frame).enumerate() {
         if let Some(gp) = &g.pos {
             let module = &modules[mi];
-            let dx = gp.x as f64 * GRID_SCALE - (module.extent.x + module.extent.w / 2.0);
-            let dy = gp.y as f64 * GRID_SCALE - (module.extent.y + module.extent.h / 2.0);
+            let dx = gp.x as f64 * grid - (module.extent.x + module.extent.w / 2.0);
+            let dy = gp.y as f64 * grid - (module.extent.y + module.extent.h / 2.0);
             place_module(&mut layout, module, dx, dy);
         }
     }
@@ -1214,7 +1221,7 @@ fn get_explicit_pos<'a>(diagram: &'a Diagram, kind: &crate::ast::DeclKind, id: &
 }
 
 /// Width/height of the drawn symbol for an object, from the symbol library.
-fn symbol_dims(diagram: &Diagram, kind: &crate::ast::DeclKind, id: &str) -> (f64, f64) {
+fn symbol_dims(diagram: &Diagram, kind: &crate::ast::DeclKind, id: &str, grid: f64) -> (f64, f64) {
     use crate::ast::DeclKind;
     match kind {
         DeclKind::Equipment => diagram
@@ -1223,8 +1230,8 @@ fn symbol_dims(diagram: &Diagram, kind: &crate::ast::DeclKind, id: &str) -> (f64
             .map(|e| match &e.size {
                 Some(sz) => symbols::sized_dims(
                     &e.equip_type,
-                    sz.x as f64 * GRID_SCALE,
-                    sz.y as f64 * GRID_SCALE,
+                    sz.x as f64 * grid,
+                    sz.y as f64 * grid,
                 ),
                 None => {
                     let s = symbols::equipment_symbol(&e.equip_type);

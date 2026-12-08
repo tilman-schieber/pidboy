@@ -15,6 +15,7 @@ use crate::route;
 use crate::validate;
 
 pub struct CompileResult {
+    pub document: ast::Document,
     /// Rendered SVG; `None` when diagnostics contain errors.
     pub svg: Option<String>,
     pub diagram: Option<Diagram>,
@@ -30,20 +31,24 @@ pub fn analyze(source: &str, strict: bool) -> (ast::Document, Diagram, DiagEngin
     let lex_lines = lexer::lex(source, &mut diags);
     let doc = parser::parse(&lex_lines, &mut diags);
     let diagram = normalize::normalize(&doc, &mut diags);
-    validate::validate(&diagram, &mut diags);
+    validate::validate_with_source(&diagram, Some(&doc), &mut diags);
     (doc, diagram, diags)
 }
 
 /// Full pipeline. Layout/route/render only run when analysis is error-free.
 pub fn compile_to_parts(source: &str, strict: bool, opts: &SvgOptions) -> CompileResult {
-    let (_doc, diagram, diags) = analyze(source, strict);
+    let (document, diagram, diags) = analyze(source, strict);
     if diags.has_errors() {
-        return CompileResult { svg: None, diagram: None, layout: None, diags };
+        return CompileResult { document, svg: None, diagram: None, layout: None, diags };
     }
-    let layout = layout::compute_layout(&diagram);
+    let layout = match opts.grid {
+        Some(grid) => layout::compute_layout_with_grid(&diagram, f64::from(grid.max(1))),
+        None => layout::compute_layout(&diagram),
+    };
     let routes = route::route(&diagram, &layout);
     let svg = render::svg::render(&diagram, &layout, &routes.segments, opts);
     CompileResult {
+        document,
         svg: Some(svg),
         diagram: Some(diagram),
         layout: Some(layout),

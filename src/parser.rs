@@ -311,7 +311,11 @@ fn parse_block_prop(
     }
 
     // Parse value from rest tokens
-    let (value, _consumed, val_span) = parse_value(rest, diags);
+    let (value, consumed, val_span) = parse_value(rest, diags);
+    if consumed < rest.len() {
+        diags.emit(Diagnostic::error("unexpected text after property value")
+            .with_span(rest[consumed].span));
+    }
     *i += 1;
 
     let span = key_span.merge(val_span);
@@ -323,14 +327,14 @@ fn parse_block_prop(
 }
 
 /// Parse a value from token slice. Returns (value, tokens_consumed, span).
-fn parse_value(tokens: &[SpannedToken], _diags: &mut DiagEngine) -> (Value, usize, Span) {
+fn parse_value(tokens: &[SpannedToken], diags: &mut DiagEngine) -> (Value, usize, Span) {
     if tokens.is_empty() {
         return (Value::Str(String::new()), 0, Span::default());
     }
 
     // Tuple: ( ... )
     if tokens[0].token == Token::LParen {
-        return parse_tuple(tokens);
+        return parse_tuple(tokens, diags);
     }
 
     // Quoted string
@@ -382,40 +386,34 @@ fn parse_value(tokens: &[SpannedToken], _diags: &mut DiagEngine) -> (Value, usiz
 }
 
 /// Parse a tuple like (10, 8) or (0, -2)
-fn parse_tuple(tokens: &[SpannedToken]) -> (Value, usize, Span) {
-    // tokens[0] is LParen
-    let start_span = tokens[0].span;
-    let mut pos = 1;
+fn parse_tuple(tokens: &[SpannedToken], diags: &mut DiagEngine) -> (Value, usize, Span) {
+    let end = tokens.iter().position(|token| token.token == Token::RParen);
+    let consumed = end.map_or(tokens.len(), |index| index + 1);
+    let span = tokens[0].span.merge(tokens[consumed - 1].span);
     let mut nums = Vec::new();
-    let mut end_span = start_span;
-
-    while pos < tokens.len() {
-        let tok = &tokens[pos];
-        match &tok.token {
-            Token::RParen => {
-                end_span = tok.span;
-                pos += 1;
-                break;
+    if let Some(end) = end {
+        let items = &tokens[1..end];
+        for (index, item) in items.iter().enumerate() {
+            if index % 2 == 0 {
+                if let Token::Ident(value) = &item.token {
+                    if let Ok(number) = value.parse::<i32>() {
+                        nums.push(number);
+                        continue;
+                    }
+                }
+            } else if item.token == Token::Comma {
+                continue;
             }
-            Token::Comma => {
-                pos += 1;
-            }
-            Token::Ident(s) => {
-                // Try to parse as integer (possibly negative via separate minus sign)
-                let n: i32 = s.parse().unwrap_or(0);
-                nums.push(n);
-                end_span = tok.span;
-                pos += 1;
-            }
-            _ => {
-                // skip unexpected
-                pos += 1;
-            }
+            diags.emit(Diagnostic::error("expected comma-separated integers in tuple")
+                .with_span(item.span));
+            return (Value::Tuple(Vec::new()), consumed, span);
+        }
+        if items.len() % 2 == 1 {
+            return (Value::Tuple(nums), consumed, span);
         }
     }
-
-    let span = start_span.merge(end_span);
-    (Value::Tuple(nums), pos, span)
+    diags.emit(Diagnostic::error("expected a tuple such as (2, 3)").with_span(span));
+    (Value::Tuple(Vec::new()), consumed, span)
 }
 
 /// Parse a comma-separated list of strings/idents.

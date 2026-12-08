@@ -198,6 +198,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "indexmap",
+ "serde_json",
  "thiserror",
  "tiny_http",
 ]

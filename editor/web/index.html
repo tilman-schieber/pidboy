@@ -6,102 +6,512 @@
 <title>pidboy editor</title>
 <style>
   :root {
-    --bg: #f4f4f2;
-    --panel: #ffffff;
-    --border: #d8d8d4;
-    --text: #1c1c1a;
-    --muted: #71716c;
-    --accent: #0a66c2;
-    --error: #b3261e;
-    --warning: #8a6d00;
+    color-scheme: light;
+    --ink: #182527;
+    --muted: #506266;
+    --line: #d3dddb;
+    --surface: #fff;
+    --paper: #e9efed;
+    --accent: #13644e;
+    --accent-wash: #e7f3ee;
+    --alert: #8a3919;
+    --alert-bg: #fff0e5;
+    font: 14px/1.45 system-ui, sans-serif;
   }
+
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body {
-    display: flex;
-    flex-direction: column;
-    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background: var(--bg);
-    color: var(--text);
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; color: var(--ink); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+    padding: .38rem .7rem; cursor: pointer; white-space: nowrap;
   }
-  #toolbar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 14px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
-    flex: none;
+  button:hover:not(:disabled), button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
+  button:disabled { opacity: .48; cursor: default; }
+  button.primary { color: white; background: var(--accent); border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { background: #0b503d; }
+  :focus-visible { outline: 2px solid #197b61; outline-offset: 3px; }
+
+  .header, .bar, .notice, .panel-heading, .actions {
+    display: flex; align-items: center; flex-wrap: wrap; gap: .45rem;
   }
-  #toolbar .name { font-weight: 600; }
-  #toolbar .state { color: var(--muted); min-width: 9em; }
-  #toolbar .state.error { color: var(--error); }
-  #toolbar button {
-    font: inherit;
-    padding: 3px 14px;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    background: var(--panel);
-    cursor: pointer;
+  .header { padding: .6rem 1rem; gap: .75rem; border-bottom: 1px solid var(--line); }
+  .brand { display: inline-flex; align-items: center; gap: .5rem; border-color: transparent; padding-left: 0; font-weight: 720; }
+  .brand-mark { width: 1.65rem; height: 1.65rem; display: grid; place-items: center; background: var(--accent); color: white; border-radius: 6px; font-size: .8rem; }
+  .menus { display: flex; flex-wrap: wrap; gap: .15rem; }
+  .menus details { position: relative; }
+  .menus summary { list-style: none; cursor: pointer; border-radius: 5px; padding: .35rem .5rem; }
+  .menus summary::-webkit-details-marker { display: none; }
+  .menus summary:hover, .menus details[open] summary { background: var(--accent-wash); }
+  .menu-list {
+    position: absolute; z-index: 5; top: calc(100% + .35rem); left: 0; width: max-content;
+    min-width: 11rem; max-width: 18rem; padding: .3rem; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 8px 24px #213d3020;
   }
-  #toolbar button:hover { border-color: var(--accent); color: var(--accent); }
-  #toolbar .hover {
-    color: var(--accent);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12px;
-    min-width: 6em;
+  .menu-list button { display: flex; justify-content: space-between; gap: 1rem; text-align: left; width: 100%; border-color: transparent; }
+  .menu-list hr { margin: .25rem .4rem; border: 0; border-top: 1px solid var(--line); }
+  kbd { font: .78rem ui-monospace, monospace; color: var(--muted); }
+  .document { flex: 1 1 10rem; min-width: 0; padding-left: .8rem; border-left: 1px solid var(--line); }
+  .document strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #save-state { font-size: .79rem; color: var(--muted); }
+  .header .actions { justify-content: flex-end; }
+
+  .welcome { flex: 1; min-height: 0; overflow: auto; background: #f3f6f4; }
+  .welcome-inner { width: min(100% - 3rem, 66rem); margin: clamp(2rem, 8vh, 5rem) auto; }
+  .welcome-intro { max-width: 40rem; margin-bottom: 1.7rem; }
+  .welcome h1 { margin: 0 0 .45rem; font-size: clamp(2rem, 6vw, 3.65rem); line-height: 1.03; letter-spacing: -.055em; }
+  .welcome-intro p { margin: 0; font-size: 1rem; color: var(--muted); }
+  .welcome-panels { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 1.25rem; align-items: start; }
+  .welcome-card { border: 1px solid var(--line); border-radius: 12px; background: white; overflow: hidden; }
+  .workspace-actions, .example-info { padding: 1.15rem; }
+  .workspace-actions h2, .example-info h2 { margin: 0 0 .35rem; font-size: 1.08rem; }
+  .workspace-actions p, .example-info p { margin: 0 0 .8rem; color: var(--muted); }
+  .workspace-actions .actions { gap: .55rem; }
+  .resume { text-align: left; margin-bottom: 1rem; white-space: normal; }
+  .resume strong { overflow-wrap: anywhere; }
+  .example-preview {
+    display: grid; place-items: center; min-height: 12.5rem; padding: 1.4rem;
+    background-color: #e8efeb;
+    background-image: linear-gradient(#365a471a 1px, transparent 1px), linear-gradient(90deg, #365a471a 1px, transparent 1px);
+    background-size: 20px 20px;
+    border-bottom: 1px solid var(--line);
   }
-  #toolbar .hint { color: var(--muted); margin-left: auto; font-size: 12px; }
-  #canvas {
-    flex: 1;
-    overflow: auto;
-    padding: 16px;
+  .example-preview img { display: block; max-width: 100%; max-height: 14rem; background: white; box-shadow: 0 2px 6px #213d3026; }
+  #welcome-error { margin: .8rem 0 0; color: #912d1d; }
+  .shortcuts { display: grid; grid-template-columns: 1fr auto; gap: .5rem .85rem; }
+  .shortcuts dd { margin: 0; }
+  .empty-drawing { width: 21rem; max-width: calc(100vw - 4rem); text-align: center; color: var(--muted); }
+  .empty-drawing h2 { color: var(--ink); margin: 0 0 .35rem; font-size: 1.15rem; }
+
+  .document-tabs { display: flex; padding: 0 .75rem; min-height: 2.45rem; overflow-x: auto; gap: .3rem; background: #f3f6f4; border-bottom: 1px solid var(--line); }
+  .document-tab { display: flex; align-items: center; flex: 0 0 auto; gap: .2rem; padding: .2rem .28rem; border-bottom: 2px solid transparent; }
+  .document-tab:has([aria-current="page"]) { background: white; border-bottom-color: var(--accent); }
+  .document-tab button { border-color: transparent; background: transparent; }
+  .document-tab button:first-child { max-width: 17rem; overflow: hidden; text-overflow: ellipsis; }
+  .document-tab button:last-child { padding: .18rem .34rem; color: var(--muted); }
+  .library-section { margin: 1.15rem 0 0; padding: 1.15rem; }
+  .library-section h2 { font-size: 1.08rem; margin: 0 0 .5rem; }
+  .library-section ul { list-style: none; padding: 0; margin: 0; }
+  .library-section li { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; }
+  .library-section li + li { border-top: 1px solid var(--line); }
+  .library-section li > button:first-child { flex: 1; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  #storage-note { color: var(--alert); }
+
+  #palette { border-left: 0; border-right: 1px solid var(--line); width: clamp(10rem, 15%, 13rem); min-width: 10rem; }
+  .panel-filter { padding: .65rem .75rem 0; }
+  .panel-filter input, .panel-filter select { width: 100%; padding: .42rem; border: 1px solid var(--line); border-radius: 5px; background: white; }
+  #palette-filter-label, .field-help { display: block; font-size: .79rem; color: var(--muted); }
+  #symbols { padding: .6rem .75rem; }
+  #symbols h3 { margin: .55rem 0 .2rem; font-size: .79rem; color: var(--muted); }
+  #symbols button { width: 100%; text-align: left; margin: .13rem 0; white-space: normal; }
+  #tool-hint { padding: .45rem .7rem; background: var(--accent-wash); border-bottom: 1px solid var(--line); }
+  #tool-hint button { margin-left: .5rem; }
+  #canvas.placing, #canvas.placing * { cursor: crosshair; }
+  #stage .wire-port { cursor: crosshair; fill: #fff; stroke: var(--accent); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+  #stage .wire-port:hover, #stage .wire-port:focus, #stage .wire-port.chosen { fill: #20af88; stroke: #104737; }
+  #stage .wire-port:focus { outline: none; stroke-width: 4px; }
+  #issue-panel { border-top: 1px solid var(--line); }
+  #issue-panel .panel-heading { padding: .35rem .7rem; }
+  #issue-panel .panel-heading select { border: 1px solid var(--line); border-radius: 5px; padding: .24rem; background: white; }
+  #find-results { max-height: 45vh; overflow-y: auto; }
+  #find-results button { width: 100%; display: block; margin: .2rem 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  #property-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0 1rem; }
+
+  .notice { padding: .6rem 1rem; color: var(--alert); background: var(--alert-bg); }
+  .notice span { flex: 1 1 13rem; }
+  .workspace { min-height: 0; flex: 1; display: flex; }
+  .drawing { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .bar { padding: .45rem .7rem; border-bottom: 1px solid var(--line); }
+  #zoom-level { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
+  #canvas { overflow: auto; flex: 1; min-height: 0; background: var(--paper); overscroll-behavior: contain; }
+  #canvas.panning { cursor: grabbing; }
+  #stage {
+    display: grid; place-items: center; width: max-content;
+    min-width: 100%; min-height: 100%; padding: 24px;
   }
-  #canvas svg { background: white; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
-  #canvas [data-draggable] { cursor: grab; }
-  #canvas.dragging, #canvas.dragging [data-draggable] { cursor: grabbing; }
-  #diagnostics {
-    flex: none;
-    max-height: 9em;
-    overflow-y: auto;
-    border-top: 1px solid var(--border);
-    background: var(--panel);
-    padding: 4px 14px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12px;
+  #stage > svg { display: block; background: white; box-shadow: 0 1px 5px #213d3026; user-select: none; }
+  #stage .editor-target { cursor: pointer; }
+  #stage .editor-movable { cursor: grab; }
+  #stage .editor-dragging, #stage .editor-dragging * { cursor: grabbing; }
+  #stage .editor-hit { fill: transparent; pointer-events: all; }
+  #stage .editor-hit:hover { fill: #13957413; }
+  #stage .editor-hit.editor-selected { fill: #13957413; stroke: #14785c; stroke-dasharray: 4 2; vector-effect: non-scaling-stroke; }
+  #stage polyline.editor-selected { stroke: #14785c !important; stroke-width: 3 !important; }
+  #stage text.editor-selected { fill: #106751 !important; font-weight: bold; }
+  #canvas[data-editable="false"] .editor-movable { cursor: pointer; }
+
+  .panel { width: clamp(12.5rem, 17%, 16rem); min-width: 12.5rem; border-left: 1px solid var(--line); overflow: auto; }
+  .panel-heading { justify-content: space-between; padding: .7rem .85rem; border-bottom: 1px solid var(--line); }
+  .panel-heading h2 { font-size: .9rem; margin: 0; }
+  #selection { padding: .85rem; overflow-wrap: anywhere; }
+  #selection h3 { margin: 0 0 .25rem; }
+  #selection p { margin: 0 0 .65rem; }
+  #selection .actions { margin: .65rem 0; }
+  #selection ul { list-style: none; margin: 0; padding: 0; }
+  #selection li { margin: .25rem 0; }
+  .muted { color: var(--muted); }
+  .link { border: 0; padding: .05rem; text-decoration: underline; text-underline-offset: .15em; color: var(--accent); white-space: normal; text-align: left; }
+  #source-panel { width: clamp(15rem, 25%, 28rem); min-width: 15rem; display: flex; flex-direction: column; }
+  #source-input, .comparison textarea {
+    font: .85rem/1.55 ui-monospace, monospace; tab-size: 2; white-space: pre; resize: none;
   }
+  #source-input { flex: 1; min-height: 5rem; padding: .85rem; border: 0; background: #f9fbfa; }
+  #diagnostics { max-height: 8rem; overflow: auto; border-top: 1px solid var(--line); padding: .25rem .7rem; }
   #diagnostics:empty { display: none; }
-  #diagnostics .diag { padding: 2px 0; }
-  #diagnostics .diag.error { color: var(--error); }
-  #diagnostics .diag.warning { color: var(--warning); }
-  #toast {
-    position: fixed;
-    left: 50%;
-    bottom: 24px;
-    transform: translateX(-50%);
-    background: #333;
-    color: #fff;
-    padding: 7px 16px;
-    border-radius: 6px;
-    font-size: 13px;
-    opacity: 0;
-    transition: opacity .25s;
-    pointer-events: none;
+  .diagnostic { display: block; margin: .2rem 0; padding: .15rem .25rem; font-size: .82rem; text-align: left; white-space: normal; }
+  .diagnostic.error { color: #912d1d; }
+  .diagnostic.warning { color: #715614; }
+  #status { min-height: 1.65rem; padding: .15rem .75rem; border-top: 1px solid var(--line); font-size: .79rem; color: var(--muted); }
+
+  #status:empty { display: none; }
+
+  dialog {
+    border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem;
+    color: var(--ink); width: min(90vw, 29rem); max-height: 92dvh;
   }
-  #toast.show { opacity: .95; }
+  dialog::backdrop { background: #1a2e2c70; }
+  dialog.wide { width: min(94vw, 64rem); }
+  dialog h2 { margin: 0 0 .8rem; font-size: 1.14rem; }
+  dialog .actions { margin-top: .9rem; justify-content: flex-end; }
+  dialog label:not(.check) { display: grid; gap: .25rem; margin: .6rem 0; }
+  dialog input:not([type="checkbox"]), dialog select, dialog textarea {
+    width: 100%; border: 1px solid var(--line); border-radius: 4px; padding: .4rem;
+  }
+  dialog .check { display: inline-flex; gap: .35rem; margin-right: .8rem; }
+  dialog .error-text { color: #912d1d; }
+  .comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; }
+  .comparison textarea { height: min(44vh, 22rem); }
+  #export-preview { height: min(48vh, 27rem); display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; padding: .5rem; background: var(--paper); }
+  #export-preview img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; background: white; }
+  @media (max-width: 800px) {
+    .welcome-panels { grid-template-columns: 1fr; }
+    .welcome-inner { width: calc(100% - 2rem); }
+
+    .workspace { flex-wrap: wrap; overflow: auto; }
+    .drawing { flex-basis: 100%; min-height: 55%; }
+    .panel, #source-panel { flex: 1 1 14rem; max-height: 45vh; border-top: 1px solid var(--line); }
+    #source-panel { min-height: 12rem; }
+    #palette, #inspector, #source-panel { order: 1; }
+  }
 </style>
 </head>
 <body>
-  <div id="toolbar">
-    <span class="name" id="filename">…</span>
-    <span class="state" id="save-state"></span>
-    <button id="save-btn" type="button">Save</button>
-    <span class="hover" id="hover-info"></span>
-    <span class="hint">drag symbols, notes, or module frames · ⌘Z undo · ⇧⌘Z redo · ⌘-wheel zoom · Esc cancels</span>
+  <header class="header">
+    <button id="home-button" class="brand" type="button" aria-label="pidboy workspace">
+      <span class="brand-mark" aria-hidden="true">P</span>pidboy
+    </button>
+    <nav class="menus" aria-label="Application menus">
+      <details>
+        <summary>File</summary>
+        <div class="menu-list">
+          <button type="button" data-command="new-file">New blank diagram</button>
+          <button type="button" data-command="open-file">Open .pid file…</button>
+          <button type="button" data-command="sample-file">Use example</button>
+          <button type="button" data-command="linked-file" hidden>Open linked file</button>
+          <hr data-document-divider hidden>
+          <button type="button" data-command="save">Save <kbd>Ctrl/⌘ S</kbd></button>
+          <button type="button" data-command="save-copy">Download .pid copy</button>
+          <button type="button" data-command="save-template" data-document-command>Save as template…</button>
+          <button type="button" data-command="close-document" data-document-command>Close diagram</button>
+          <button type="button" data-command="export">Export SVG…</button>
+          <hr data-document-divider hidden>
+          <button type="button" data-command="home-button">Workspace</button>
+        </div>
+      </details>
+      <details data-editor-menu hidden>
+        <summary>Edit</summary>
+        <div class="menu-list">
+          <button type="button" data-command="undo">Undo <kbd>Ctrl/⌘ Z</kbd></button>
+          <button type="button" data-command="redo">Redo <kbd>Ctrl/⌘ ⇧ Z</kbd></button>
+          <button type="button" data-command="find">Find a tag… <kbd>Ctrl/⌘ K</kbd></button>
+        </div>
+      </details>
+      <details data-editor-menu hidden>
+        <summary>View</summary>
+        <div class="menu-list">
+          <button type="button" data-command="fit">Fit diagram</button>
+          <button type="button" data-command="zoom-in">Zoom in</button>
+          <button type="button" data-command="zoom-out">Zoom out</button>
+          <hr>
+          <button type="button" data-command="source-toggle">Toggle source pane</button>
+          <button type="button" data-command="inspector-toggle">Toggle inspector</button>
+          <button type="button" data-command="show-issues">Toggle validation panel</button>
+        </div>
+      </details>
+      <details data-editor-menu hidden>
+        <summary>Insert</summary>
+        <div class="menu-list">
+          <button type="button" data-command="palette-toggle">Symbol palette</button>
+          <button type="button" data-command="wire">Wire on canvas</button>
+          <button type="button" data-command="connect">Connect by tag…</button>
+        </div>
+      </details>
+      <details>
+        <summary>Help</summary>
+        <div class="menu-list">
+          <button type="button" id="shortcuts">Keyboard shortcuts</button>
+        </div>
+      </details>
+    </nav>
+    <div id="document-header" class="document" hidden>
+      <strong id="filename">pidboy editor</strong>
+      <span id="save-state" role="status">Opening diagram…</span>
+    </div>
+    <div id="document-actions" class="actions" hidden>
+      <button id="save-template" type="button" hidden>Save as template</button>
+      <button id="close-document" type="button" hidden>Close diagram</button>
+      <button id="save-copy" type="button" hidden>Download .pid copy</button>
+      <button id="export" type="button" disabled>Export SVG</button>
+      <button id="save" class="primary" type="button" disabled>Save</button>
+    </div>
+  </header>
+  <input id="file-picker" type="file" accept=".pid" hidden>
+  <nav id="document-tabs" class="document-tabs" aria-label="Open diagrams" hidden></nav>
+  <main id="welcome" class="welcome">
+    <div class="welcome-inner">
+      <div class="welcome-intro">
+        <h1 id="workspace-title" tabindex="-1">P&amp;ID workspace</h1>
+        <p>Open a diagram, create a blank sheet, or start with an example.</p>
+      </div>
+      <div class="welcome-panels">
+        <section class="welcome-card workspace-actions" aria-labelledby="diagrams-title">
+          <h2 id="diagrams-title">Your diagrams</h2>
+          <button id="resume-document" type="button" class="resume" hidden>Resume <strong id="resume-name"></strong></button>
+          <p>Open a <code>.pid</code> file as a browser copy. Download the source when you’re ready to keep your changes.</p>
+          <div class="actions">
+            <button id="open-file" class="primary" type="button" disabled>Open a diagram</button>
+            <button id="new-file" type="button" disabled>New blank diagram</button>
+            <button id="linked-file" type="button" hidden>Open linked file</button>
+          </div>
+          <p id="welcome-error" role="alert" hidden></p>
+        </section>
+        <section class="welcome-card" aria-labelledby="example-title">
+          <div class="example-preview"><img id="welcome-preview" alt="Tank, pump, and control valve connected by a process line" hidden></div>
+          <div class="example-info">
+            <h2 id="example-title">Pump and control valve</h2>
+            <p>Explore a small process diagram with equipment, named ports, and an instrument.</p>
+            <button id="sample-file" type="button" disabled>Use this example</button>
+          </div>
+        </section>
+      </div>
+      <section id="recent-section" class="welcome-card library-section" aria-labelledby="recent-title" hidden>
+        <h2 id="recent-title">Recent diagrams</h2>
+        <ul id="recent-list"></ul>
+      </section>
+      <section id="template-section" class="welcome-card library-section" aria-labelledby="template-list-title" hidden>
+        <h2 id="template-list-title">Your templates</h2>
+        <ul id="template-list"></ul>
+      </section>
+      <p id="storage-note" role="status" hidden></p>
+    </div>
+  </main>
+  <div class="notice" id="file-notice" hidden>
+    <span id="file-notice-text" role="status"></span>
+    <button id="review-conflict" type="button">Review changes</button>
+    <button id="load-disk" type="button">Load disk version</button>
   </div>
-  <div id="canvas"></div>
-  <div id="diagnostics"></div>
-  <div id="toast"></div>
+  <main id="editor-workspace" class="workspace" hidden>
+    <aside id="palette" class="panel" aria-labelledby="palette-title" hidden>
+      <div class="panel-heading">
+        <h2 id="palette-title">Symbols</h2>
+        <button id="palette-close" type="button" aria-label="Hide symbols">×</button>
+      </div>
+      <div class="panel-filter">
+        <label id="palette-filter-label" for="palette-search">Filter by name or type</label>
+        <input id="palette-search" type="search" autocomplete="off">
+      </div>
+      <div id="symbols"></div>
+    </aside>
+    <section class="drawing" aria-label="Diagram">
+      <div class="bar" role="group" aria-label="Canvas controls">
+        <button id="fit" type="button" disabled>Fit diagram</button>
+        <button id="zoom-out" type="button" aria-label="Zoom out" disabled>−</button>
+        <output id="zoom-level" aria-label="Zoom level">—</output>
+        <button id="zoom-in" type="button" aria-label="Zoom in" disabled>+</button>
+        <button id="undo" type="button" disabled>Undo</button>
+        <button id="redo" type="button" disabled>Redo</button>
+        <button id="source-toggle" type="button" aria-controls="source-panel" aria-expanded="false">Source</button>
+        <button id="inspector-toggle" type="button" aria-controls="inspector" hidden>Toggle inspector</button>
+        <button id="palette-toggle" type="button" aria-controls="palette" aria-expanded="false">Symbols</button>
+        <button id="wire" type="button" aria-pressed="false" disabled>Wire</button>
+        <button id="connect" type="button" hidden disabled>Connect by tag</button>
+        <button id="find" type="button" disabled>Find tag</button>
+        <button id="show-issues" type="button" aria-controls="issue-panel" aria-expanded="false">Validation</button>
+      </div>
+      <div id="tool-hint" hidden>
+        <select id="wire-kind" aria-label="Connection kind" hidden>
+          <option value="line">Pipe</option>
+          <option value="signal">Signal</option>
+        </select>
+        <span id="tool-message" role="status"></span>
+        <button id="cancel-tool" type="button">Cancel</button>
+      </div>
+      <div id="canvas" tabindex="0" aria-label="Drawing canvas"><div id="stage"><p>Loading diagram…</p></div></div>
+      <section id="issue-panel" aria-labelledby="issue-title" hidden>
+        <div class="panel-heading">
+          <h2 id="issue-title">Validation</h2>
+          <select id="issue-filter" aria-label="Filter diagnostics">
+            <option value="all">All issues</option>
+            <option value="error">Errors</option>
+            <option value="warning">Warnings</option>
+          </select>
+        </div>
+        <div id="diagnostics" aria-label="Diagnostics" aria-live="polite"></div>
+      </section>
+    </section>
+    <aside id="inspector" class="panel" aria-labelledby="inspector-title">
+      <div class="panel-heading"><h2 id="inspector-title">Inspector</h2></div>
+      <div id="selection"><p class="muted">Select a symbol, line, or module frame.</p></div>
+    </aside>
+    <section id="source-panel" class="panel" aria-labelledby="source-title" hidden>
+      <div class="panel-heading">
+        <h2 id="source-title">Source</h2>
+        <button id="close-source" type="button">Hide source</button>
+      </div>
+      <textarea id="source-input" aria-label="Diagram source" spellcheck="false" wrap="off" disabled></textarea>
+    </section>
+  </main>
+  <div id="status" role="status"></div>
+
+  <dialog id="conflict-dialog" class="wide" aria-labelledby="conflict-title">
+    <form method="dialog">
+      <h2 id="conflict-title">File changed on disk</h2>
+      <p>Copy any changes you want to keep before loading the disk version.</p>
+      <div class="comparison">
+        <label>Editor draft<textarea id="conflict-draft" readonly wrap="off"></textarea></label>
+        <label>Disk version<textarea id="conflict-disk" readonly wrap="off"></textarea></label>
+      </div>
+      <div class="actions">
+        <button>Close</button>
+        <button id="review-load" class="primary" type="button">Load disk version</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="connect-dialog" aria-labelledby="connect-title">
+    <form id="connect-form">
+      <h2 id="connect-title">Connect ports</h2>
+      <label>Connection
+        <select id="connection-kind">
+          <option value="line">Pipe</option>
+          <option value="signal">Signal</option>
+        </select>
+      </label>
+      <label>Style<select id="connection-style"></select></label>
+      <label>Connection tag<input id="line-id" required autocomplete="off"></label>
+      <label>From<select id="connect-from" required></select></label>
+      <label>To<select id="connect-to" required></select></label>
+      <p id="connect-error" class="error-text" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close="connect-dialog">Cancel</button>
+        <button class="primary">Create connection</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form id="delete-form">
+      <h2 id="delete-title">Delete symbol</h2>
+      <p id="delete-message"></p>
+      <div class="actions">
+        <button type="button" data-close="delete-dialog" autofocus>Cancel</button>
+        <button class="primary">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="property-dialog" class="wide" aria-labelledby="property-title">
+    <form id="property-form">
+      <h2 id="property-title">Properties</h2>
+      <div id="property-fields"></div>
+      <p id="property-error" class="error-text" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close="property-dialog">Cancel</button>
+        <button class="primary">Apply changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="find-dialog" aria-labelledby="find-title">
+    <h2 id="find-title">Find a tag</h2>
+    <label>Search tags, labels, or types<input type="search" id="find-query" autocomplete="off"></label>
+    <div id="find-results" aria-live="polite"></div>
+    <form class="actions" method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <dialog id="template-dialog" aria-labelledby="template-title">
+    <form id="template-form">
+      <h2 id="template-title">Save as template</h2>
+      <label>Template name<input id="template-name" required maxlength="120"></label>
+      <p id="template-error" class="error-text" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close="template-dialog">Cancel</button>
+        <button class="primary">Save template</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="edit-dialog" aria-labelledby="edit-title">
+    <form id="edit-form">
+      <h2 id="edit-title"></h2>
+      <label id="edit-field-name" for="edit-value"></label>
+      <textarea id="edit-value" rows="2"></textarea>
+      <p id="edit-error" class="error-text" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close="edit-dialog">Cancel</button>
+        <button class="primary">Apply</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="export-dialog" class="wide" aria-labelledby="export-title">
+    <form id="export-form">
+      <h2 id="export-title">Export SVG</h2>
+      <div id="export-preview"><img id="export-image" alt="Preview of the exported diagram"></div>
+      <label class="check"><input id="export-legend" type="checkbox"> Include legend</label>
+      <label class="check"><input id="export-table" type="checkbox"> Include equipment data table</label>
+      <div class="comparison">
+        <label>Drawing title<input id="export-name"></label>
+        <label>Footer lines<textarea id="export-footer" rows="2"></textarea></label>
+      </div>
+      <p id="export-error" class="error-text" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close="export-dialog">Close</button>
+        <button id="download" class="primary">Download SVG</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="copy-dialog" aria-labelledby="copy-title">
+    <form id="copy-form">
+      <h2 id="copy-title">Download .pid copy</h2>
+      <label>File name<input id="copy-name" required autocomplete="off"></label>
+      <div class="actions">
+        <button type="button" data-close="copy-dialog">Cancel</button>
+        <button class="primary">Download</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
+    <form method="dialog">
+      <h2 id="shortcut-title">Keyboard shortcuts</h2>
+      <dl class="shortcuts">
+        <dt>Open a diagram</dt><dd><kbd>Ctrl/⌘ O</kbd></dd>
+        <dt>Save or download source</dt><dd><kbd>Ctrl/⌘ S</kbd></dd>
+        <dt>Undo</dt><dd><kbd>Ctrl/⌘ Z</kbd></dd>
+        <dt>Redo</dt><dd><kbd>Ctrl/⌘ ⇧ Z</kbd></dd>
+        <dt>Find a tag</dt><dd><kbd>Ctrl/⌘ K</kbd></dd>
+        <dt>Place at center while inserting</dt><dd><kbd>Enter</kbd></dd>
+        <dt>Zoom at the pointer</dt><dd><kbd>Ctrl/⌘ + wheel</kbd></dd>
+        <dt>Pan the diagram</dt><dd><kbd>Space + drag</kbd></dd>
+        <dt>Cancel a drag or close a menu</dt><dd><kbd>Esc</kbd></dd>
+      </dl>
+      <div class="actions"><button>Close</button></div>
+    </form>
+  </dialog>
+
   <script type="module" src="editor.js"></script>
 </body>
 </html>

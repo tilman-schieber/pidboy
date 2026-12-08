@@ -17,6 +17,24 @@ pub fn normalize(doc: &Document, diags: &mut DiagEngine) -> Diagram {
             continue;
         }
 
+        for key in ["at", "size"] {
+            if key == "size" && decl.kind != DeclKind::Equipment {
+                continue;
+            }
+            if known_props_for_kind(decl.kind).contains(&key) {
+                if let Some(prop) = find_prop(decl.form.props(), key) {
+                    let position = prop_as_gridpos(prop);
+                    if position.is_none() || (key == "size" && position.is_some_and(|p| p.x <= 0 || p.y <= 0)) {
+                        let description = if key == "size" { "two positive integers" } else { "two integers" };
+                        diags.emit(Diagnostic::error(format!(
+                            "`{key}` on `{}` must be a tuple of {description}",
+                            decl.id
+                        )).with_span(prop.span).with_help("use a value such as (2, 3)"));
+                    }
+                }
+            }
+        }
+
         match decl.kind {
             DeclKind::Equipment => {
                 if let Some(e) = normalize_equipment(decl, diags) {
@@ -152,7 +170,7 @@ fn prop_as_data(prop: &Prop) -> Vec<(String, String)> {
 
 fn prop_as_gridpos(prop: &Prop) -> Option<GridPos> {
     match &prop.value {
-        PropVal::Value(Value::Tuple(nums)) if nums.len() >= 2 => {
+        PropVal::Value(Value::Tuple(nums)) if nums.len() == 2 => {
             Some(GridPos { x: nums[0], y: nums[1] })
         }
         _ => None,
@@ -330,7 +348,17 @@ fn normalize_line(decl: &Decl, diags: &mut DiagEngine) -> Option<Line> {
 
     // `to` is optional: a line without one is an open-ended stub (drain,
     // vent, sample point) drawn outward from `from`.
-    let to = find_prop(props, "to").and_then(|p| prop_as_ref(p));
+    let to = find_prop(props, "to").and_then(|prop| {
+        let target = prop_as_ref(prop).filter(|target| {
+            !target.id.is_empty() && target.port.as_ref().is_none_or(|port| !port.is_empty())
+        });
+        if target.is_none() {
+            diags.emit(Diagnostic::error("expected an equipment or port reference for `to`")
+                .with_span(prop.span)
+                .with_help("use an ID such as P101.in, or omit `to` for an open-ended line"));
+        }
+        target
+    });
 
     let label = find_prop(props, "label").and_then(|p| prop_as_str(p)).map(String::from);
     let flag = |key: &str| {

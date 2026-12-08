@@ -4,6 +4,9 @@ pub mod svg;
 pub struct SvgOptions {
     pub width: Option<u32>,
     pub height: Option<u32>,
+    pub grid: Option<u32>,
+    /// Associate rendered labels with their owner for editor hit testing.
+    pub interactive: bool,
     pub pretty: bool,
     pub no_route: bool,
     /// Append a legend box below the drawing explaining used symbols.
@@ -21,6 +24,8 @@ impl Default for SvgOptions {
         Self {
             width: None,
             height: None,
+            grid: None,
+            interactive: false,
             pretty: false,
             no_route: false,
             legend: false,

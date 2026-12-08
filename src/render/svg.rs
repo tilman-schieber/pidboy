@@ -6,6 +6,14 @@ use crate::render::SvgOptions;
 use crate::route::RouteSegment;
 use crate::symbols::{self, SymbolElement};
 
+fn label_owner(id: &str, opts: &SvgOptions) -> String {
+    if opts.interactive {
+        format!(" data-owner=\"{}\"", escape_xml(id))
+    } else {
+        String::new()
+    }
+}
+
 pub fn render(
     diagram: &Diagram,
     layout: &LayoutInfo,
@@ -133,8 +141,9 @@ pub fn render(
                 indent, indent, escape_xml(&g.id), fx, fy, fw, fh, nl
             ));
             if let Some(label) = &g.label {
+                let owner = label_owner(&g.id, opts);
                 out.push_str(&format!(
-                    "{}{}<text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" text-anchor=\"end\" fill=\"black\" stroke=\"none\">{}</text>{}",
+                    "{}{}<text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" text-anchor=\"end\" fill=\"black\" stroke=\"none\"{owner}>{}</text>{}",
                     indent, indent, fx + fw - 8.0, fy + fh - 8.0, escape_xml(label), nl
                 ));
             }
@@ -185,7 +194,7 @@ pub fn render(
             DeclKind::Equipment => {
                 if let Some(eq) = diagram.equipment.get(id) {
                     if let Some(pos) = layout.get_pos(id) {
-                        out.push_str(&render_equipment(eq, pos, indent, opts.pretty));
+                        out.push_str(&render_equipment(eq, pos, indent, opts.pretty, layout.grid_scale));
                     }
                 }
             }
@@ -299,6 +308,7 @@ pub fn render(
             _ => None,
         };
         if let Some(label) = label_text {
+            let owner = label_owner(id, opts);
             if let Some(pos) = layout.get_pos(id) {
                 let bounds = layout.get_bounds(id);
                 let (half_w, half_h) = bounds.map(|b| (b.w / 2.0, b.h / 2.0)).unwrap_or((30.0, 30.0));
@@ -308,11 +318,11 @@ pub fn render(
                 if matches!(kind, DeclKind::Instrument) {
                     if let Some((top, bottom)) = bubble_lines(label) {
                         out.push_str(&format!(
-                            "{}{}<text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"8\" text-anchor=\"middle\" fill=\"black\" stroke=\"none\">{}</text>{}",
+                            "{}{}<text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"8\" text-anchor=\"middle\" fill=\"black\" stroke=\"none\"{owner}>{}</text>{}",
                             indent, indent, pos.x, pos.y - 2.0, escape_xml(&top), nl
                         ));
                         out.push_str(&format!(
-                            "{}{}<text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"8\" text-anchor=\"middle\" fill=\"black\" stroke=\"none\">{}</text>{}",
+                            "{}{}<text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"8\" text-anchor=\"middle\" fill=\"black\" stroke=\"none\"{owner}>{}</text>{}",
                             indent, indent, pos.x, pos.y + 7.0, escape_xml(&bottom), nl
                         ));
                         continue;
@@ -393,7 +403,7 @@ pub fn render(
                 label_rects.push(rect);
                 for (i, line) in lines.iter().enumerate() {
                     out.push_str(&format!(
-                        "{}{}<text x=\"{:.1}\" y=\"{:.1}\" class=\"label\"{}>{}</text>{}",
+                        "{}{}<text x=\"{:.1}\" y=\"{:.1}\" class=\"label\"{}{owner}>{}</text>{}",
                         indent, indent,
                         x, y + i as f64 * 12.0, anchor,
                         escape_xml(line),
@@ -426,7 +436,7 @@ pub fn render(
                             );
                             label_rects.push(trect);
                             out.push_str(&format!(
-                                "{}{}<text x=\"{:.1}\" y=\"{:.1}\" class=\"line-label\"{}>{}</text>{}",
+                                "{}{}<text x=\"{:.1}\" y=\"{:.1}\" class=\"line-label\"{}{owner}>{}</text>{}",
                                 indent, indent, tx, ty, tanchor, escape_xml(&extra), nl
                             ));
                         }
@@ -443,6 +453,7 @@ pub fn render(
             diagram.lines.get(&seg.connection_id).and_then(|l| l.label.as_deref())
         };
         if let Some(label) = line_label {
+            let owner = label_owner(&seg.connection_id, opts);
             // Open-ended stubs carry their label just past the arrow tip
             // instead of at the (very short) midpoint.
             let is_stub = !seg.is_signal
@@ -467,7 +478,7 @@ pub fn render(
                     (tip.x - 8.0, tip.y + 3.0, " style=\"text-anchor:end\"")
                 };
                 out.push_str(&format!(
-                    "{}{}<text x=\"{:.1}\" y=\"{:.1}\" class=\"line-label\"{}>{}</text>{}",
+                    "{}{}<text x=\"{:.1}\" y=\"{:.1}\" class=\"line-label\"{}{owner}>{}</text>{}",
                     indent, indent, tx, ty, anchor, escape_xml(label), nl
                 ));
                 continue;
@@ -492,7 +503,7 @@ pub fn render(
                     (String::new(), mx, my - 8.0)
                 };
                 out.push_str(&format!(
-                    "{}{}<text x=\"{:.1}\" y=\"{:.1}\" class=\"line-label\"{}>{}",
+                    "{}{}<text x=\"{:.1}\" y=\"{:.1}\" class=\"line-label\"{}{owner}>{}",
                     indent, indent, tx, ty, transform, escape_xml(label)
                 ));
                 out.push_str(&format!("</text>{}", nl));
@@ -1453,15 +1464,15 @@ fn render_use(id: &str, sym_id: &str, css_class: &str, pos: &SvgPos, indent: &st
     )
 }
 
-fn render_equipment(eq: &Equipment, pos: &SvgPos, indent: &str, pretty: bool) -> String {
+fn render_equipment(eq: &Equipment, pos: &SvgPos, indent: &str, pretty: bool, grid: f64) -> String {
     // Size-overridden equipment is drawn inline (parametric geometry for
     // vessels, uniform scale otherwise) instead of via the shared def.
     if let Some(sz) = &eq.size {
         let nl = if pretty { "\n" } else { "" };
         let (def, scale) = symbols::equipment_symbol_sized(
             &eq.equip_type,
-            sz.x as f64 * crate::layout::GRID_SCALE,
-            sz.y as f64 * crate::layout::GRID_SCALE,
+            sz.x as f64 * grid,
+            sz.y as f64 * grid,
         );
         // Scale the geometry numerically instead of using an SVG scale()
         // transform, so stroke widths stay at their nominal weight.
